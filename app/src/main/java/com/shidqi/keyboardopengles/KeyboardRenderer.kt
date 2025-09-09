@@ -2,6 +2,7 @@ package com.shidqi.keyboardopengles
 
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
+import android.opengl.Matrix
 import android.util.Log
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -17,6 +18,8 @@ class KeyboardRenderer : GLSurfaceView.Renderer {
 
     private lateinit var vertexBuffer: FloatBuffer
     private lateinit var colorBuffer: FloatBuffer
+    private var projectionMatrixHandle: Int = 0
+
 
     private var vertexCount = 0
     var surfaceWidth = 0
@@ -45,6 +48,8 @@ class KeyboardRenderer : GLSurfaceView.Renderer {
             GLES20.glLinkProgram(it)
         }
 
+
+        projectionMatrixHandle = GLES20.glGetUniformLocation(program, "uProjectionMatrix")
         positionHandle = GLES20.glGetAttribLocation(program, "aPosition")
         colorHandle = GLES20.glGetAttribLocation(program, "aColor")
 
@@ -53,6 +58,13 @@ class KeyboardRenderer : GLSurfaceView.Renderer {
 
     override fun onSurfaceChanged(unused: GL10?, width: Int, height: Int) {
         GLES20.glViewport(0, 0, width, height)
+
+        // Update projection matrix to flip Y axis correctly
+        val ratio: Float = width.toFloat() / height.toFloat()
+        val projectionMatrix = FloatArray(16)
+        Matrix.orthoM(projectionMatrix, 0, -1f, 1f, -1f / ratio, 1f / ratio, -1f, 1f)
+        GLES20.glUniformMatrix4fv(projectionMatrixHandle, 1, false, projectionMatrix, 0)
+
         setupKeyboardVertices()
         surfaceWidth = width
         surfaceHeight = height
@@ -136,7 +148,7 @@ class KeyboardRenderer : GLSurfaceView.Renderer {
     /** Hit test: returns MIDI note or null */
     fun getKeyAt(x: Float, y: Float, width: Int, height: Int): Int? {
         val ndcX = (x / width) * 2f - 1f
-        val ndcY = 1f - (y / height) * 2f
+        val ndcY = (height - y) / height * 2f - 1f
 
         // check black keys first
         keys.filter { it.isBlack }.forEach {
@@ -191,12 +203,14 @@ class KeyboardRenderer : GLSurfaceView.Renderer {
         private const val vertexShaderCode = """
             attribute vec2 aPosition;
             attribute vec4 aColor;
+            uniform mat4 uProjectionMatrix;
             varying vec4 vColor;
             void main() {
                 gl_Position = vec4(aPosition, 0.0, 1.0);
                 vColor = aColor;
             }
         """
+
         private const val fragmentShaderCode = """
             precision mediump float;
             varying vec4 vColor;
